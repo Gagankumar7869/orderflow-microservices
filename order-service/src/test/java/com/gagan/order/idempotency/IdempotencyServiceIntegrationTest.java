@@ -117,7 +117,7 @@ class IdempotencyServiceIntegrationTest {
         assertThat(completed).isTrue();
 
         // Attempting to overwrite COMPLETED with FAILED must be rejected
-        boolean failedAfterCompleted = idempotencyService.markFailed(claim.recordId(), "ORD-500-INTERNAL");
+        boolean failedAfterCompleted = idempotencyService.markFailed(claim.recordId(), OrderErrorCode.INTERNAL_ERROR.getErrorCode());
         assertThat(failedAfterCompleted).isFalse();
 
         // Retrying with same key + same payload returns EXISTING_COMPLETED with original orderId

@@ -1,5 +1,9 @@
 package com.gagan.order.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gagan.order.constant.OrderErrorCode;
+import com.gagan.order.dto.ErrorResponse;
+import com.gagan.order.security.LocalHeaderAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -12,10 +16,6 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-import com.gagan.order.security.LocalHeaderAuthenticationFilter;
-
-import jakarta.servlet.http.HttpServletResponse;
-
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -23,9 +23,14 @@ import jakarta.servlet.http.HttpServletResponse;
 public class LocalSecurityConfig {
 
     private final LocalHeaderAuthenticationFilter localHeaderAuthenticationFilter;
+    private final ObjectMapper objectMapper;
 
-    public LocalSecurityConfig(LocalHeaderAuthenticationFilter localHeaderAuthenticationFilter) {
+    public LocalSecurityConfig(
+            LocalHeaderAuthenticationFilter localHeaderAuthenticationFilter,
+            ObjectMapper objectMapper
+    ) {
         this.localHeaderAuthenticationFilter = localHeaderAuthenticationFilter;
+        this.objectMapper = objectMapper;
     }
 
     @Bean
@@ -37,9 +42,20 @@ public class LocalSecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, authEx) -> {
-                            res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            res.setStatus(OrderErrorCode.UNAUTHORIZED.getHttpStatus().value());
                             res.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            res.getWriter().write("{\"errorCode\":\"ORD-401-UNAUTHORIZED\",\"errorMessage\":\"Local profile requires X-User-Id header\"}");
+                            objectMapper.writeValue(res.getWriter(), ErrorResponse.of(
+                                    OrderErrorCode.UNAUTHORIZED.getErrorCode(),
+                                    "Local profile requires X-User-Id header"
+                            ));
+                        })
+                        .accessDeniedHandler((req, res, accessEx) -> {
+                            res.setStatus(OrderErrorCode.FORBIDDEN_ORDER_ACCESS.getHttpStatus().value());
+                            res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            objectMapper.writeValue(res.getWriter(), ErrorResponse.of(
+                                    OrderErrorCode.FORBIDDEN_ORDER_ACCESS.getErrorCode(),
+                                    OrderErrorCode.FORBIDDEN_ORDER_ACCESS.getErrorMessage()
+                            ));
                         })
                 )
                 .authorizeHttpRequests(auth -> auth

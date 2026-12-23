@@ -21,6 +21,8 @@ public class CatalogClient {
 
     private static final String RESERVE_PATH = "/api/v1/products/{productId}/reserve-stock";
     private static final String RELEASE_PATH = "/api/v1/products/{productId}/release-stock";
+    private static final String CONFIRM_PATH = "/api/v1/products/{productId}/confirm-stock";
+    private static final String CANCEL_CONFIRMED_PATH = "/api/v1/products/{productId}/cancel-confirmed-stock";
 
     private final RestClient catalogRestClient;
 
@@ -30,39 +32,40 @@ public class CatalogClient {
 
     public CatalogProductResponse reserveStock(Long productId, String orderReference, Integer quantity) {
         ReserveStockRequest body = new ReserveStockRequest(orderReference, quantity);
-        try {
-            return catalogRestClient.post()
-                    .uri(RESERVE_PATH, productId)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(body)
-                    .retrieve()
-                    .body(CatalogProductResponse.class);
-        } catch (RestClientResponseException ex) {
-            throw mapHttpError("reserve-stock", productId, orderReference, ex);
-        } catch (ResourceAccessException ex) {
-            log.error("Network/timeout calling catalog {} for productId={}, orderRef={}",
-                    "reserve-stock", productId, orderReference, ex);
-            throw new CatalogUnavailableException(
-                    "Catalog service timed out or was unreachable during reserve-stock", true, ex);
-        }
+        return executeStockPost("reserve-stock", RESERVE_PATH, productId, orderReference, body);
     }
 
     public CatalogProductResponse releaseStock(Long productId, String orderReference) {
         ReleaseStockRequest body = new ReleaseStockRequest(orderReference);
+        return executeStockPost("release-stock", RELEASE_PATH, productId, orderReference, body);
+    }
+
+    public CatalogProductResponse confirmStock(Long productId, String orderReference) {
+        ReleaseStockRequest body = new ReleaseStockRequest(orderReference);
+        return executeStockPost("confirm-stock", CONFIRM_PATH, productId, orderReference, body);
+    }
+
+    public CatalogProductResponse cancelConfirmedStock(Long productId, String orderReference) {
+        ReleaseStockRequest body = new ReleaseStockRequest(orderReference);
+        return executeStockPost("cancel-confirmed-stock", CANCEL_CONFIRMED_PATH, productId, orderReference, body);
+    }
+
+    private CatalogProductResponse executeStockPost(
+            String operation, String path, Long productId, String orderReference, Object body) {
         try {
             return catalogRestClient.post()
-                    .uri(RELEASE_PATH, productId)
+                    .uri(path, productId)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
                     .body(CatalogProductResponse.class);
         } catch (RestClientResponseException ex) {
-            throw mapHttpError("release-stock", productId, orderReference, ex);
+            throw mapHttpError(operation, productId, orderReference, ex);
         } catch (ResourceAccessException ex) {
             log.error("Network/timeout calling catalog {} for productId={}, orderRef={}",
-                    "release-stock", productId, orderReference, ex);
+                    operation, productId, orderReference, ex);
             throw new CatalogUnavailableException(
-                    "Catalog service timed out or was unreachable during release-stock", true, ex);
+                    "Catalog service timed out or was unreachable during " + operation, true, ex);
         }
     }
 
@@ -83,7 +86,10 @@ public class CatalogClient {
             return new CatalogProductNotFoundException("Product " + productId + " not found in catalog");
         }
         if (code == 409) {
-            return new CatalogStockConflictException("Insufficient stock for product " + productId);
+            String message = "reserve-stock".equals(operation)
+                    ? "Insufficient stock for product " + productId
+                    : "Catalog stock state conflict during " + operation + " for product " + productId;
+            return new CatalogStockConflictException(message);
         }
         if (code == 401 || code == 403) {
             return new CatalogUnavailableException(

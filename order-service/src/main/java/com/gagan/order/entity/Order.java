@@ -84,6 +84,24 @@ public class Order {
         items.add(item);
         item.setOrder(this);
     }
+    
+    public boolean isCancellable() {
+        return this.orderStatus == OrderStatus.PENDING || this.orderStatus == OrderStatus.CONFIRMED;
+    }
+
+    public void markConfirmed() {
+        if (this.orderStatus != OrderStatus.PENDING) {
+            throw new IllegalStateException("Cannot confirm order from state: " + this.orderStatus);
+        }
+        this.orderStatus = OrderStatus.CONFIRMED;
+    }
+
+    public void markCancelled() {
+        if (!isCancellable()) {
+            throw new IllegalStateException("Cannot cancel order from state: " + this.orderStatus);
+        }
+        this.orderStatus = OrderStatus.CANCELLED;
+    }
 
     @PrePersist
     protected void onCreate() {

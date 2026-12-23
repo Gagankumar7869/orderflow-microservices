@@ -1,8 +1,8 @@
 package com.gagan.order.exception;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
+import com.gagan.order.constant.OrderErrorCode;
+import com.gagan.order.dto.ErrorResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -12,10 +12,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import com.gagan.order.constant.OrderErrorCode;
-import com.gagan.order.dto.ErrorResponse;
-
-import lombok.extern.slf4j.Slf4j;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Slf4j
 @RestControllerAdvice
@@ -26,7 +24,7 @@ public class GlobalExceptionHandler {
         OrderErrorCode code = ex.getErrorCode();
         return ResponseEntity
                 .status(code.getHttpStatus())
-                .body(ErrorResponse.of(code.getCode(), ex.getMessage()));
+                .body(ErrorResponse.of(code.getErrorCode(), ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -38,8 +36,8 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponse.ofValidation(
-                        OrderErrorCode.VALIDATION_ERROR.getCode(),
-                        OrderErrorCode.VALIDATION_ERROR.getDefaultMessage(),
+                        OrderErrorCode.VALIDATION_ERROR.getErrorCode(),
+                        OrderErrorCode.VALIDATION_ERROR.getErrorMessage(),
                         fieldErrors
                 ));
     }
@@ -48,7 +46,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleNoResourceFound(NoResourceFoundException ex) {
         return ResponseEntity
                 .status(HttpStatus.NOT_FOUND)
-                .body(ErrorResponse.of(OrderErrorCode.ROUTE_NOT_FOUND.getCode(), ex.getMessage()));
+                .body(ErrorResponse.of(OrderErrorCode.ROUTE_NOT_FOUND.getErrorCode(), ex.getMessage()));
     }
 
     @ExceptionHandler(AccessDeniedException.class)
@@ -56,8 +54,8 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.FORBIDDEN)
                 .body(ErrorResponse.of(
-                        OrderErrorCode.FORBIDDEN_ORDER_ACCESS.getCode(),
-                        OrderErrorCode.FORBIDDEN_ORDER_ACCESS.getDefaultMessage()
+                        OrderErrorCode.FORBIDDEN_ORDER_ACCESS.getErrorCode(),
+                        OrderErrorCode.FORBIDDEN_ORDER_ACCESS.getErrorMessage()
                 ));
     }
 
@@ -67,8 +65,8 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ErrorResponse.of(
-                        OrderErrorCode.INTERNAL_ERROR.getCode(),
-                        OrderErrorCode.INTERNAL_ERROR.getDefaultMessage()
+                        OrderErrorCode.INTERNAL_ERROR.getErrorCode(),
+                        OrderErrorCode.INTERNAL_ERROR.getErrorMessage()
                 ));
     }
 }

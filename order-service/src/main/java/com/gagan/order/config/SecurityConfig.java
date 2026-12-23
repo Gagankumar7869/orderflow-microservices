@@ -1,7 +1,9 @@
 package com.gagan.order.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gagan.order.constant.OrderErrorCode;
+import com.gagan.order.dto.ErrorResponse;
 import com.gagan.order.security.JwtAuthenticationFilter;
-import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -21,9 +23,11 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final ObjectMapper objectMapper;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, ObjectMapper objectMapper) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.objectMapper = objectMapper;
     }
 
     @Bean
@@ -35,14 +39,20 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, authEx) -> {
-                            res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            res.setStatus(OrderErrorCode.UNAUTHORIZED.getHttpStatus().value());
                             res.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            res.getWriter().write("{\"errorCode\":\"ORD-401-UNAUTHORIZED\",\"errorMessage\":\"Authentication required\"}");
+                            objectMapper.writeValue(res.getWriter(), ErrorResponse.of(
+                                    OrderErrorCode.UNAUTHORIZED.getErrorCode(),
+                                    OrderErrorCode.UNAUTHORIZED.getErrorMessage()
+                            ));
                         })
                         .accessDeniedHandler((req, res, accessEx) -> {
-                            res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            res.setStatus(OrderErrorCode.FORBIDDEN_ORDER_ACCESS.getHttpStatus().value());
                             res.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            res.getWriter().write("{\"errorCode\":\"ORD-403-FORBIDDEN\",\"errorMessage\":\"Access denied\"}");
+                            objectMapper.writeValue(res.getWriter(), ErrorResponse.of(
+                                    OrderErrorCode.FORBIDDEN_ORDER_ACCESS.getErrorCode(),
+                                    OrderErrorCode.FORBIDDEN_ORDER_ACCESS.getErrorMessage()
+                            ));
                         })
                 )
                 .authorizeHttpRequests(auth -> auth

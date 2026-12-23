@@ -1,7 +1,6 @@
 package com.gagan.order.exception;
 
 import com.gagan.order.constant.OrderErrorCode;
-
 import lombok.Getter;
 
 @Getter
@@ -10,7 +9,7 @@ public class OrderServiceException extends RuntimeException {
     private final OrderErrorCode errorCode;
 
     public OrderServiceException(OrderErrorCode errorCode) {
-        super(errorCode.getDefaultMessage());
+        super(errorCode.getErrorMessage());
         this.errorCode = errorCode;
     }
 

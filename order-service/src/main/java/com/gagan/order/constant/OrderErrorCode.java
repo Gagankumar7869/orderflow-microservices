@@ -5,25 +5,27 @@ import org.springframework.http.HttpStatus;
 
 @Getter
 public enum OrderErrorCode {
-    VALIDATION_ERROR("ORD-400-VALIDATION", HttpStatus.BAD_REQUEST, "Request validation failed"),
-    MISSING_IDEMPOTENCY_KEY("ORD-400-IDEMPOTENCY-KEY", HttpStatus.BAD_REQUEST, "Idempotency-Key header is required"),
-    ORDER_NOT_FOUND("ORD-404-NOT-FOUND", HttpStatus.NOT_FOUND, "Order not found"),
-    ROUTE_NOT_FOUND("ORD-404-ROUTE", HttpStatus.NOT_FOUND, "Requested endpoint does not exist"),
-    FORBIDDEN_ORDER_ACCESS("ORD-403-FORBIDDEN", HttpStatus.FORBIDDEN, "You do not have permission to access this order"),
-    IDEMPOTENCY_CONFLICT("ORD-409-IDEMPOTENCY", HttpStatus.CONFLICT, "Idempotency key reused with a different request payload"),
-    CHECKOUT_IN_PROGRESS("ORD-409-IN-PROGRESS", HttpStatus.CONFLICT, "A checkout with this idempotency key is currently processing"),
-    INVALID_ORDER_STATE("ORD-409-INVALID-STATE", HttpStatus.CONFLICT, "Order cannot transition from its current state"),
-    INSUFFICIENT_STOCK("ORD-409-STOCK", HttpStatus.CONFLICT, "Insufficient stock available for one or more items"),
-    CATALOG_SERVICE_UNAVAILABLE("ORD-503-CATALOG", HttpStatus.SERVICE_UNAVAILABLE, "Catalog service is currently unavailable"),
-    INTERNAL_ERROR("ORD-500-INTERNAL", HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected internal error occurred");
 
-    private final String code;
+    INTERNAL_ERROR("30000", "An unexpected internal server error occurred in order-service.", HttpStatus.INTERNAL_SERVER_ERROR),
+    VALIDATION_ERROR("30001", "Request validation failed.", HttpStatus.BAD_REQUEST),
+    MISSING_IDEMPOTENCY_KEY("30002", "Idempotency-Key header is required.", HttpStatus.BAD_REQUEST),
+    ORDER_NOT_FOUND("30003", "Requested order was not found.", HttpStatus.NOT_FOUND),
+    ROUTE_NOT_FOUND("30004", "Requested endpoint does not exist.", HttpStatus.NOT_FOUND),
+    FORBIDDEN_ORDER_ACCESS("30005", "You do not have permission to access this order.", HttpStatus.FORBIDDEN),
+    IDEMPOTENCY_CONFLICT("30006", "Idempotency key reused with a different request payload.", HttpStatus.CONFLICT),
+    CHECKOUT_IN_PROGRESS("30007", "A checkout with this idempotency key is currently processing.", HttpStatus.CONFLICT),
+    INVALID_ORDER_STATE("30008", "Order cannot transition from its current state.", HttpStatus.CONFLICT),
+    INSUFFICIENT_STOCK("30009", "Insufficient stock available for one or more items.", HttpStatus.CONFLICT),
+    CATALOG_SERVICE_UNAVAILABLE("30010", "Catalog service is currently unavailable.", HttpStatus.SERVICE_UNAVAILABLE),
+    UNAUTHORIZED("30011", "Authentication token is missing, expired, or invalid.", HttpStatus.UNAUTHORIZED);
+
+    private final String errorCode;
+    private final String errorMessage;
     private final HttpStatus httpStatus;
-    private final String defaultMessage;
 
-    OrderErrorCode(String code, HttpStatus httpStatus, String defaultMessage) {
-        this.code = code;
+    OrderErrorCode(String errorCode, String errorMessage, HttpStatus httpStatus) {
+        this.errorCode = errorCode;
+        this.errorMessage = errorMessage;
         this.httpStatus = httpStatus;
-        this.defaultMessage = defaultMessage;
     }
 }
