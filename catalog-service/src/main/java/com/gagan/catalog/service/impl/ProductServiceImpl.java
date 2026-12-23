@@ -201,6 +201,58 @@ public class ProductServiceImpl implements ProductService {
         log.info("Confirmed stock reservation for orderReference=[{}], productId=[{}]", orderRef, productId);
         return mapToResponse(product);
     }
+    
+    @Override
+    @Transactional
+    public ProductResponse cancelConfirmedStock(Long productId, ReleaseStockRequest request) {
+        String orderRef = request.getOrderReference().trim();
+
+        StockReservation reservation = stockReservationRepository
+                .findByOrderReferenceAndProductId(orderRef, productId)
+                .orElseThrow(() -> new CatalogServiceException(ErrorCodeEnum.RESERVATION_NOT_FOUND));
+
+        verifyReservationOwnership(reservation);
+
+        if (reservation.getStatus() == ReservationStatus.RELEASED) {
+            Product product = productRepository.findByIdWithCategory(productId)
+                    .orElseThrow(() -> new CatalogServiceException(ErrorCodeEnum.PRODUCT_NOT_FOUND));
+            return mapToResponse(product);
+        }
+
+        int transitioned = stockReservationRepository.updateStatusAtomically(
+                orderRef, productId, ReservationStatus.CONFIRMED, ReservationStatus.RELEASED);
+
+        if (transitioned == 0) {
+            transitioned = stockReservationRepository.updateStatusAtomically(
+                    orderRef, productId, ReservationStatus.RESERVED, ReservationStatus.RELEASED);
+        }
+
+        if (transitioned == 0) {
+            StockReservation latest = stockReservationRepository
+                    .findByOrderReferenceAndProductId(orderRef, productId)
+                    .orElseThrow(() -> new CatalogServiceException(ErrorCodeEnum.RESERVATION_NOT_FOUND));
+
+            if (latest.getStatus() == ReservationStatus.RELEASED) {
+                Product product = productRepository.findByIdWithCategory(productId)
+                        .orElseThrow(() -> new CatalogServiceException(ErrorCodeEnum.PRODUCT_NOT_FOUND));
+                return mapToResponse(product);
+            }
+            throw new CatalogServiceException(ErrorCodeEnum.RESERVATION_ALREADY_RELEASED);
+        }
+
+        int updatedRows = productRepository.restoreStockAtomically(productId, reservation.getQuantity());
+        if (updatedRows == 0) {
+            throw new CatalogServiceException(ErrorCodeEnum.PRODUCT_NOT_FOUND);
+        }
+
+        Product updatedProduct = productRepository.findByIdWithCategory(productId)
+                .orElseThrow(() -> new CatalogServiceException(ErrorCodeEnum.PRODUCT_NOT_FOUND));
+
+        log.info("Cancelled confirmed reservation and restored [{}] units for orderReference=[{}], productId=[{}], updatedStock=[{}]",
+                reservation.getQuantity(), orderRef, productId, updatedProduct.getStockQuantity());
+
+        return mapToResponse(updatedProduct);
+    }
 
     private ProductResponse validateAndReturnExistingReservation(
             StockReservation reservation, Long productId, int requestedQuantity) {

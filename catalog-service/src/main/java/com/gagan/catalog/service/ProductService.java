@@ -15,4 +15,5 @@ public interface ProductService {
     ProductResponse reserveStock(Long productId, StockUpdateRequest request);
     ProductResponse releaseStock(Long productId, ReleaseStockRequest request);
     ProductResponse confirmStock(Long productId, ReleaseStockRequest request);
+    ProductResponse cancelConfirmedStock(Long productId, ReleaseStockRequest request);
 }

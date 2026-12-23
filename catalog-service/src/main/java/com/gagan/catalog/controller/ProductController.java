@@ -52,7 +52,7 @@ public class ProductController {
         return ResponseEntity.ok(productService.getProductBySku(sku));
     }
     @PostMapping("/{productId}/reserve-stock")
-    @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('INTERNAL_SERVICE', 'ADMIN')")
     public ResponseEntity<ProductResponse> reserveStock(
             @PathVariable Long productId,
             @Valid @RequestBody StockUpdateRequest request) {
@@ -60,7 +60,7 @@ public class ProductController {
     }
 
     @PostMapping("/{productId}/release-stock")
-    @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('INTERNAL_SERVICE', 'ADMIN')")
     public ResponseEntity<ProductResponse> releaseStock(
             @PathVariable Long productId,
             @Valid @RequestBody ReleaseStockRequest request) {
@@ -68,10 +68,18 @@ public class ProductController {
     }
 
     @PostMapping("/{productId}/confirm-stock")
-    @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('INTERNAL_SERVICE', 'ADMIN')")
     public ResponseEntity<ProductResponse> confirmStock(
             @PathVariable Long productId,
             @Valid @RequestBody ReleaseStockRequest request) {
         return ResponseEntity.ok(productService.confirmStock(productId, request));
+    }
+    
+    @PostMapping("/{productId}/cancel-confirmed-stock")
+    @PreAuthorize("hasAnyRole('INTERNAL_SERVICE', 'ADMIN')")
+    public ResponseEntity<ProductResponse> cancelConfirmedStock(
+            @PathVariable Long productId,
+            @Valid @RequestBody ReleaseStockRequest request) {
+        return ResponseEntity.ok(productService.cancelConfirmedStock(productId, request));
     }
 }
