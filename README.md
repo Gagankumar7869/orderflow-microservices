@@ -27,7 +27,7 @@ flowchart TB
     subgraph Databases["Isolated MySQL 8 Schemas (Flyway Managed)"]
         DB_ID[("orderflow_identity_db<br/>• users")]
         DB_CAT[("orderflow_catalog_db<br/>• categories<br/>• products<br/>• stock_reservations")]
-        DB_ORD[("orderflow_order_db<br/>• orders<br/>• order_items")]
+        DB_ORD[("orderflow_order_db<br/>• orders<br/>• order_items<br/>• idempotency_records")]
     end
 
     Client -->|"HTTPS / REST + Bearer JWT"| GW
@@ -106,7 +106,7 @@ sequenceDiagram
 | **api-gateway** | `8080` | None | None | Single external entry point, path routing, `X-Correlation-Id` tracing, latency logging, and edge header sanitization. |
 | **identity-service** | `8081` | `orderflow_identity_db` | `users` | User registration, BCrypt password hashing, role management (`CUSTOMER`, `ADMIN`), and stateless JWT issuance. |
 | **catalog-service** | `8082` | `orderflow_catalog_db` | `categories`, `products`, `stock_reservations` | Catalog APIs, atomic stock reservation/confirmation/cancellation, M2M key authentication, and concurrency control. |
-| **order-service** | `8083` | `orderflow_order_db` | `orders`, `order_items` | Payload-validated idempotent checkout, two-phase inventory orchestration, compensating rollback, and order cancellation. |
+| **order-service** | `8083` | `orderflow_order_db` | `orders`, `order_items`, `idempotency_records` | Payload-validated idempotent checkout, two-phase inventory orchestration, compensating rollback, and order cancellation. |
 
 **Database Isolation Rule:** Cross-service SQL foreign keys are strictly prohibited. Every service manages its own schema via Flyway migrations (`spring.jpa.hibernate.ddl-auto=validate`) and exchanges domain references strictly through JWT claims or REST contracts.
 
