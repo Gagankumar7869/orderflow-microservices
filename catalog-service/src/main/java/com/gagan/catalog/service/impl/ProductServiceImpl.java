@@ -20,6 +20,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -34,6 +37,9 @@ public class ProductServiceImpl implements ProductService {
     private final CategoryRepository categoryRepository;
     private final StockReservationRepository stockReservationRepository;
     private final StockReservationTxHelper reservationTxHelper;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Override
     @Transactional
@@ -124,7 +130,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductResponse releaseStock(Long productId, ReleaseStockRequest request) {
         String orderRef = request.getOrderReference().trim();
 
@@ -138,6 +144,7 @@ public class ProductServiceImpl implements ProductService {
                 orderRef, productId, ReservationStatus.RESERVED, ReservationStatus.RELEASED);
 
         if (transitioned == 0) {
+            entityManager.clear();
             StockReservation latest = stockReservationRepository
                     .findByOrderReferenceAndProductId(orderRef, productId)
                     .orElseThrow(() -> new CatalogServiceException(ErrorCodeEnum.RESERVATION_NOT_FOUND));
@@ -163,7 +170,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductResponse confirmStock(Long productId, ReleaseStockRequest request) {
         String orderRef = request.getOrderReference().trim();
 
@@ -183,6 +190,7 @@ public class ProductServiceImpl implements ProductService {
                 orderRef, productId, ReservationStatus.RESERVED, ReservationStatus.CONFIRMED);
 
         if (transitioned == 0) {
+            entityManager.clear();
             StockReservation latest = stockReservationRepository
                     .findByOrderReferenceAndProductId(orderRef, productId)
                     .orElseThrow(() -> new CatalogServiceException(ErrorCodeEnum.RESERVATION_NOT_FOUND));
@@ -203,7 +211,7 @@ public class ProductServiceImpl implements ProductService {
     }
     
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductResponse cancelConfirmedStock(Long productId, ReleaseStockRequest request) {
         String orderRef = request.getOrderReference().trim();
 
@@ -228,6 +236,7 @@ public class ProductServiceImpl implements ProductService {
         }
 
         if (transitioned == 0) {
+            entityManager.clear();
             StockReservation latest = stockReservationRepository
                     .findByOrderReferenceAndProductId(orderRef, productId)
                     .orElseThrow(() -> new CatalogServiceException(ErrorCodeEnum.RESERVATION_NOT_FOUND));
