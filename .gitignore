@@ -45,3 +45,4 @@ application-local.properties
 application-secret.properties
 *.log
 logs/
+run-e2e.sh
