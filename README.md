@@ -1,6 +1,8 @@
 # OrderFlow – Distributed Order & Inventory Management Platform
 
-A production-oriented e-commerce microservices backend engineered with **Java 17**, **Spring Boot 3**, **Spring Cloud Gateway**, **Spring Security (JWT + M2M API Key)**, **Spring Data JPA**, **Flyway**, and **MySQL 8**.
+[![OrderFlow CI](https://github.com/Gagankumar7869/orderflow-microservices/actions/workflows/ci.yml/badge.svg)](https://github.com/Gagankumar7869/orderflow-microservices/actions/workflows/ci.yml)
+
+A production-oriented order and inventory management microservices backend engineered with **Java 17**, **Spring Boot 3**, **Spring Cloud Gateway**, **Spring Security (JWT + M2M API Key)**, **Spring Data JPA**, **Flyway**, **MySQL 8**, **Docker**, and **GitHub Actions**.
 
 OrderFlow solves high-concurrency inventory reservation, idempotent checkout orchestration, defense-in-depth service security, and compensating rollbacks across isolated service databases without distributed two-phase commit (2PC) locks.
 
@@ -117,7 +119,8 @@ sequenceDiagram
 1. **Edge Header Sanitization (`api-gateway`):** Strips `X-Internal-Service-Key`, `X-Internal-Service-Name`, `X-User-Id`, `X-User-Email`, and `X-User-Role` from every external request before proxying downstream. Even if an external caller supplies the real internal key to `:8080`, the gateway drops it and `catalog-service` rejects the call with `401 Unauthorized`.
 2. **Stateless JWT Verification:** `identity-service` signs HMAC-SHA256 tokens; `catalog-service` and `order-service` independently validate tokens using the shared `JWT_SECRET`.
 3. **Internal Machine-to-Machine (M2M) Authentication:** Stock mutation endpoints on `catalog-service` require `hasAnyRole('INTERNAL_SERVICE', 'ADMIN')`. `InternalServiceAuthenticationFilter` validates `X-Internal-Service-Key` using constant-time byte comparison (`MessageDigest.isEqual`) and grants `ROLE_INTERNAL_SERVICE` (explicitly blocked with `403 Forbidden` from `ROLE_ADMIN`-only catalog creation endpoints).
-4. **Fail-Closed Configuration:** Base `application.properties` files contain zero hardcoded database passwords, JWT secrets, or internal service keys. Services refuse to boot unless required environment variables are explicitly supplied.
+4. **Fail-Closed Configuration:** Base `application.properties` files and `docker-compose.yml` contain zero hardcoded database passwords, JWT secrets, or internal service keys. Services refuse to boot unless required environment variables are explicitly supplied.
+5. **Container & Network Isolation:** All four services build via multi-stage Dockerfiles into minimal non-root Eclipse Temurin 17 JRE runtime images. In Docker Compose, only `api-gateway` (`:8080`) binds to a host port; MySQL 8 and downstream services (`8081`–`8083`) communicate strictly over the private `orderflow-net` bridge network.
 
 ---
 
@@ -127,9 +130,9 @@ sequenceDiagram
 To prevent overselling under competing checkouts without table-level locks, `catalog-service` pairs atomic conditional SQL stock updates with a `stock_reservations` table constrained by a unique key (`uk_reservation_order_product` on `(order_reference, product_id)`).
 
 Each reservation progresses through a strict 3-state lifecycle (`ReservationStatus`):
-* **`RESERVED`:** Stock is atomically deducted on checkout initiation. Concurrent duplicate retries for the same `(order_reference, product_id)` resolve idempotently via the unique constraint.
-* **`CONFIRMED`:** Finalized after `order-service` persists the order. Confirmed reservations cannot be rolled back via `release-stock`.
-* **`RELEASED`:** Stock is atomically restored during checkout compensation (`release-stock`) or authenticated order cancellation (`cancel-confirmed-stock`).
+- **`RESERVED`:** Stock is atomically deducted on checkout initiation. Concurrent duplicate retries for the same `(order_reference, product_id)` resolve idempotently via the unique constraint.
+- **`CONFIRMED`:** Finalized after `order-service` persists the order. Confirmed reservations cannot be rolled back via `release-stock`.
+- **`RELEASED`:** Stock is atomically restored during checkout compensation (`release-stock`) or authenticated order cancellation (`cancel-confirmed-stock`).
 
 ### 2. Eliminating Stale Reads Under Concurrent State Transitions
 State transitions (`releaseStock`, `confirmStock`, `cancelConfirmedStock`) execute conditional atomic updates (`updateStatusAtomically`). Under MySQL's default `REPEATABLE READ` isolation combined with Hibernate's L1 persistence cache, threads losing a concurrent race could re-read a stale cached row instead of seeing the committed transition.
@@ -153,16 +156,19 @@ All state-transition methods run under `@Transactional(isolation = Isolation.REA
 
 ---
 
-## Automated Test Coverage
+## Automated Test Coverage & CI
 
-* **`catalog-service` (22 tests):**
-  * `InternalServiceAuthenticationFilterTest` — Unit tests for valid key + caller principal, missing key passthrough, invalid key context clearing, and fail-closed blank key handling.
-  * `CatalogM2MSecurityIntegrationTest` — Full `MockMvc` security filter-chain tests covering public reads (`200`), unauthenticated/invalid-key rejection (`401`), valid M2M reserve → confirm → cancel lifecycle (`200`), and `ROLE_INTERNAL_SERVICE` blocked from admin product creation (`403`).
-  * `StockReservationConcurrencyTest` — Multi-threaded oversell prevention, duplicate reservation idempotency, concurrent release protection, and confirmed-reservation guards.
-  * `CancelConfirmedStockTest` — Happy-path cancellation, repeat-cancel idempotency, cross-owner `ACCESS_DENIED`, and 5-thread concurrent cancellation restoring stock exactly once.
-* **`api-gateway` (5 tests):**
-  * `ApiGatewayRoutingIntegrationTest` — `WebTestClient` integration tests verifying route forwarding, `Authorization` + `Idempotency-Key` passthrough, `X-Correlation-Id` generation/preservation, untrusted header stripping, `/actuator/health`, and `404` on unknown routes.
-* **`identity-service` & `order-service`:** Spring context, Flyway validation, and service-level verification suites using isolated test profiles.
+- **`catalog-service` (22 tests):**
+  - `InternalServiceAuthenticationFilterTest` — Unit tests for valid key + caller principal, missing key passthrough, invalid key context clearing, and fail-closed blank key handling.
+  - `CatalogM2MSecurityIntegrationTest` — Full `MockMvc` security filter-chain tests covering public reads (`200`), unauthenticated/invalid-key rejection (`401`), valid M2M reserve → confirm → cancel lifecycle (`200`), and `ROLE_INTERNAL_SERVICE` blocked from admin product creation (`403`).
+  - `StockReservationConcurrencyTest` — Multi-threaded oversell prevention, duplicate reservation idempotency, concurrent release protection, and confirmed-reservation guards.
+  - `CancelConfirmedStockTest` — Happy-path cancellation, repeat-cancel idempotency, cross-owner `ACCESS_DENIED`, and 5-thread concurrent cancellation restoring stock exactly once.
+- **`api-gateway` (5 tests):**
+  - `ApiGatewayRoutingIntegrationTest` — `WebTestClient` integration tests verifying route forwarding, `Authorization` + `Idempotency-Key` passthrough, `X-Correlation-Id` generation/preservation, untrusted header stripping, `/actuator/health`, and `404` on unknown routes.
+- **`identity-service` & `order-service`:** Spring context, Flyway validation, and service-level compilation/verification suites.
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** Every push and PR to `main` executes two sequential jobs:
+  1. **Maven Build & Integration Tests** — Boots MySQL 8.0, runs all 22 `catalog-service` tests and 5 `api-gateway` integration tests, and compiles `identity-service` and `order-service`.
+  2. **Docker Compose Edge & Isolation Smoke Test** — Builds all four multi-stage Docker images, waits for all five healthchecks to pass, and asserts gateway health (`UP`), `X-Correlation-Id` injection, spoofed `X-Internal-Service-Key` rejection (`401` / `errorCode: 20017`), downstream routing, and host port isolation (`8081`–`8083`).
 
 ---
 
@@ -172,9 +178,34 @@ All state-transition methods run under `@Transactional(isolation = Isolation.REA
 
 | Variable | Used By | Purpose |
 | :--- | :--- | :--- |
-| `DB_PASSWORD` | `identity`, `catalog`, `order` | MySQL 8 password (required, fail-closed) |
-| `JWT_SECRET` | `identity`, `catalog`, `order` | Shared Base64-encoded 256-bit HMAC-SHA256 signing key |
+| `DB_PASSWORD` | `mysql`, `identity`, `catalog`, `order` | MySQL 8 password (required, fail-closed) |
+| `JWT_SECRET` | `identity`, `catalog`, `order` | Shared Base64-encoded 256-bit HMAC-SHA256 signing key (`openssl rand -base64 32`) |
 | `INTERNAL_SERVICE_KEY` | `catalog`, `order` | Shared M2M secret for internal stock mutation endpoints |
+| `APP_ADMIN_PASSWORD` | `identity` | Bootstrap admin password (required, fail-closed) |
+
+### Run with Docker Compose (Recommended)
+
+Only `api-gateway` (`:8080`) is exposed to the host; MySQL 8 and all downstream microservices remain isolated on the internal `orderflow-net` Docker bridge network.
+
+```bash
+cp .env.example .env
+# Populate DB_PASSWORD, JWT_SECRET, INTERNAL_SERVICE_KEY, and APP_ADMIN_PASSWORD in .env
+
+docker compose up --build -d
+```
+
+Verify edge health and routing:
+
+```bash
+curl http://localhost:8080/actuator/health
+curl -s -D - -o /dev/null http://localhost:8080/api/v1/products | grep -E "HTTP/|X-Correlation-Id"
+```
+
+Stop and remove containers when finished:
+
+```bash
+docker compose down
+```
 
 ### Run Test Suites (via Maven Wrapper)
 
@@ -194,5 +225,5 @@ Ensure MySQL 8 is running locally on port `3306`, then run:
 
 ## Roadmap
 
-* [ ] **Containerization & CI:** Multi-stage `Dockerfile`s for all 4 services, fail-closed `docker-compose.yml` exposing only `api-gateway` (`8080`), and a GitHub Actions CI pipeline running all Maven test suites + a live containerized smoke test.
-* [ ] **Event-Driven Notifications:** Transactional Outbox (`outbox_events`) in `order-service` publishing `ORDER_CONFIRMED` and `ORDER_CANCELLED` events to Apache Kafka (KRaft) with an idempotent `notification-service` consumer and Dead Letter Topic (DLT).
+- [x] **Containerization & CI:** Multi-stage `Dockerfile`s for all 4 services, fail-closed `docker-compose.yml` exposing only `api-gateway` (`8080`), and a GitHub Actions CI pipeline running all Maven test suites + a live containerized smoke test.
+- [ ] **Event-Driven Notifications:** Transactional Outbox (`outbox_events`) in `order-service` publishing `ORDER_CONFIRMED` and `ORDER_CANCELLED` events to Apache Kafka (KRaft) with an idempotent `notification-service` consumer and Dead Letter Topic (DLT).
