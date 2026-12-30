@@ -1,0 +1,133 @@
+name: OrderFlow CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  maven-tests:
+    name: Maven Build & Integration Tests
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -pci_root_password --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    env:
+      DB_PASSWORD: ci_root_password
+      JWT_SECRET: dGhpcy1pcy1hLTMyLWJ5dGUtY2ktand0LXNlY3JldC1rZXktMjAyNg==
+      INTERNAL_SERVICE_KEY: ci-internal-service-key-2026
+      APP_ADMIN_PASSWORD: CiAdminPassword2026!
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      - name: Ensure Maven wrappers are executable
+        run: chmod +x api-gateway/mvnw catalog-service/mvnw identity-service/mvnw order-service/mvnw
+
+      - name: Run catalog-service tests (22 tests)
+        working-directory: catalog-service
+        run: ./mvnw test -B
+
+      - name: Run api-gateway integration tests (5 tests)
+        working-directory: api-gateway
+        run: ./mvnw test -B
+
+      - name: Verify identity-service compiles
+        working-directory: identity-service
+        run: ./mvnw test-compile -B
+
+      - name: Verify order-service compiles
+        working-directory: order-service
+        run: ./mvnw test-compile -B
+
+  docker-compose-smoke-test:
+    name: Docker Compose Edge & Isolation Smoke Test
+    runs-on: ubuntu-latest
+    needs: maven-tests
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate ephemeral CI secrets (.env)
+        run: |
+          cat <<EOF > .env
+          DB_PASSWORD=CiDockerPassword2026!
+          JWT_SECRET=$(openssl rand -base64 32)
+          INTERNAL_SERVICE_KEY=$(openssl rand -hex 24)
+          APP_ADMIN_PASSWORD=CiAdminPassword2026!
+          EOF
+
+      - name: Build and boot full stack
+        run: docker compose up --build -d --wait --wait-timeout 240
+
+      - name: Run edge security and port isolation assertions
+        run: |
+          set -euo pipefail
+          set -a && source .env && set +a
+
+          echo "1. Verify gateway actuator health"
+          curl -fsS http://localhost:8080/actuator/health | grep -q '"status":"UP"'
+
+          echo "2. Verify catalog route returns 200 and X-Correlation-Id"
+          HEADERS=$(curl -s -D - -o /dev/null http://localhost:8080/api/v1/products)
+          echo "$HEADERS" | grep -q "HTTP/1.1 200"
+          echo "$HEADERS" | grep -iq "X-Correlation-Id:"
+
+          echo "3. Verify gateway strips spoofed X-Internal-Service-Key (expect 401 + 20017)"
+          RESP=$(curl -i -s -X POST http://localhost:8080/api/v1/products/1/reserve-stock \
+            -H "Content-Type: application/json" \
+            -H "X-Internal-Service-Key: $INTERNAL_SERVICE_KEY" \
+            -d '{"orderReference":"ORD-CI-EDGE","quantity":1}')
+          echo "$RESP" | grep -q "HTTP/1.1 401"
+          echo "$RESP" | grep -q '"errorCode":"20017"'
+
+          echo "4. Verify identity-service and order-service routes via gateway"
+          ID_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8080/api/v1/auth/login -H "Content-Type: application/json" -d '{}')
+          ORD_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/api/v1/orders)
+          test "$ID_CODE" = "400" -o "$ID_CODE" = "401"
+          test "$ORD_CODE" = "401"
+
+          echo "5. Verify downstream ports 8081, 8082, 8083 are not exposed on host"
+          for port in 8081 8082 8083; do
+            if curl -s --connect-timeout 2 "http://localhost:$port" >/dev/null; then
+              echo "FAIL: downstream port $port is exposed"
+              exit 1
+            fi
+          done
+
+          echo "All Docker Compose smoke tests passed."
+
+      - name: Print container logs on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --tail=80
+
+      - name: Tear down stack
+        if: always()
+        run: docker compose down -v
